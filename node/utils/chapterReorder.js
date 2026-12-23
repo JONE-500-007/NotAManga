@@ -51,7 +51,7 @@ async function reorderChapters(client, { mangaId, orderedChapterIds }) {
     ]);
   }
   for (const move of moves) {
-    await client.query("UPDATE chapters SET chapter_number = $1 WHERE id = $2 AND manga_id = $3", [
+    await client.query("UPDATE chapters SET chapter_number = $1, updated_at = NOW() WHERE id = $2 AND manga_id = $3", [
       move.to,
       move.id,
       mangaId,

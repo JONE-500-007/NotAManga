@@ -26,6 +26,9 @@ const MAX_ALTERNATIVE_TITLES = 20;
 const MAX_ALTERNATIVE_TITLE_LENGTH = 200;
 const MANGA_STATUSES = ["ongoing", "completed", "hiatus", "cancelled"];
 
+// Largest value a Postgres INTEGER (every id column here) can hold.
+const MAX_ID = 2147483647;
+
 function badRequest(message) {
   const err = new Error(message);
   err.status = 400;
@@ -113,4 +116,5 @@ module.exports = {
   MAX_ALTERNATIVE_TITLES,
   MAX_ALTERNATIVE_TITLE_LENGTH,
   MANGA_STATUSES,
+  MAX_ID,
 };

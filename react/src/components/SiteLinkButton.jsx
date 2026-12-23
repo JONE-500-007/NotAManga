@@ -10,7 +10,7 @@ export default function SiteLinkButton({ link }) {
   return (
     <a href={link.url} target="_blank" rel="noopener noreferrer" className="site-link-btn" title={link.site_name}>
       {link.site_icon_path && !imgFailed ? (
-        <img src={link.site_icon_path} alt="" onError={() => setImgFailed(true)} />
+        <img src={link.site_icon_path} alt="" loading="lazy" onError={() => setImgFailed(true)} />
       ) : (
         <span className="material-symbols-outlined" aria-hidden="true">
           link

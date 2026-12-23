@@ -29,6 +29,7 @@ export default function ReaderPage() {
   const { settings, setMode, setDoublePage, setDirection, setShowProgress, setZoom } = useReaderSettings();
 
   const [chapter, setChapter] = useState(null);
+  const [notFound, setNotFound] = useState(false);
   const [manga, setManga] = useState(null);
   const [chapterList, setChapterList] = useState([]);
   const [groupIndex, setGroupIndex] = useState(0);
@@ -49,10 +50,14 @@ export default function ReaderPage() {
 
   useEffect(() => {
     setChapter(null);
+    setNotFound(false);
     setGroupIndex(0);
     setVisibleGroupIndex(0);
     groupRefs.current = [];
-    api.get(`/manga/${mangaId}/chapters/${chapterId}`).then(setChapter);
+    api
+      .get(`/manga/${mangaId}/chapters/${chapterId}`)
+      .then(setChapter)
+      .catch(() => setNotFound(true));
   }, [mangaId, chapterId]);
 
   useEffect(() => {
@@ -103,9 +108,10 @@ export default function ReaderPage() {
 
   // Paged mode keeps every group it has shown (plus a few ahead) mounted as
   // hidden <img>s rather than rendering only the current one. Preloading via
-  // `new Image()` wouldn't help here: each /uploads/ request redirects to a
-  // freshly signed R2 URL (see node/routes/uploadAccess.routes.js), so a
-  // second request for the same page never hits the browser cache. Keeping
+  // `new Image()` wouldn't help for private works: each of their /uploads/
+  // requests redirects to a freshly signed R2 URL (see
+  // node/routes/uploadAccess.routes.js), so a second request for the same page
+  // never hits the browser cache. Keeping
   // the <img> element itself alive is the only way a page that has already
   // loaded stays instantly available when the reader flips back to it.
   // Tied to the `groups` it was built for, so a new chapter or a double-page
@@ -270,6 +276,7 @@ export default function ReaderPage() {
   const currentLastPage = currentGroup ? currentGroup.startIndex + currentGroup.pages.length : 0;
   const progressPercent = totalPages > 0 ? (currentLastPage / totalPages) * 100 : 0;
 
+  if (notFound) return <div className="page-loading">{t("reader.notFound")}</div>;
   if (!chapter) return <div className="page-loading">{t("common.loading")}</div>;
 
   const isFirstGroup = groupIndex === 0;

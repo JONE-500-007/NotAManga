@@ -10,14 +10,20 @@ export default function TagMangaPage() {
   const { tagId } = useParams();
   const { t } = useLanguage();
   const [tag, setTag] = useState(null);
+  const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
     setTag(null);
-    api.get(`/tags/${tagId}`).then(setTag);
+    setNotFound(false);
+    api
+      .get(`/tags/${tagId}`)
+      .then(setTag)
+      .catch(() => setNotFound(true));
   }, [tagId]);
 
   useDocumentTitle(tag ? markdownToPlainText(tag.name) : null);
 
+  if (notFound) return <div className="page-loading">{t("tags.notFound")}</div>;
   if (!tag) return <div className="page-loading">{t("common.loading")}</div>;
 
   return (

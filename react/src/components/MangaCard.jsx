@@ -14,7 +14,7 @@ export default function MangaCard({ manga, pinnable = false, onTogglePin }) {
     <Link to={`/manga/${manga.id}`} className="manga-card">
       <div className="manga-card-cover">
         {manga.cover_path ? (
-          <img src={manga.cover_path} alt={manga.title} draggable={false} />
+          <img src={manga.cover_path} alt={manga.title} draggable={false} loading="lazy" />
         ) : (
           <div className="manga-card-placeholder" />
         )}

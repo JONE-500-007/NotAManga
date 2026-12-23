@@ -9,12 +9,18 @@ export default function ChapterReaderRouter() {
   const { mangaId } = useParams();
   const { t } = useLanguage();
   const [workType, setWorkType] = useState(null);
+  const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
     setWorkType(null);
-    api.get(`/manga/${mangaId}`).then((data) => setWorkType(data.work_type));
+    setNotFound(false);
+    api
+      .get(`/manga/${mangaId}`)
+      .then((data) => setWorkType(data.work_type))
+      .catch(() => setNotFound(true));
   }, [mangaId]);
 
+  if (notFound) return <div className="page-loading">{t("reader.notFound")}</div>;
   if (!workType) return <div className="page-loading">{t("common.loading")}</div>;
   return workType === "novel" ? <NovelReaderPage /> : <ReaderPage />;
 }

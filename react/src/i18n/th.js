@@ -419,6 +419,8 @@ export default {
   "admin.linkSites.reorderHint": "ลากเว็บไซต์ หรือใช้ปุ่มลูกศรเพื่อจัดลำดับ",
 
   "tags.tagPrefix": "แท็ก:",
+  "tags.notFound": "ไม่พบแท็กนี้",
+  "reader.notFound": "ไม่พบตอนนี้ หรือคุณไม่มีสิทธิ์ดูตอนนี้",
   "tags.empty": "ยังไม่มีการ์ตูนที่มีแท็กนี้",
 
   "profile.notFound": "ไม่พบผู้ใช้นี้",

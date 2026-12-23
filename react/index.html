@@ -35,9 +35,9 @@
 
     <!--
       The homepage isn't per-request dynamic data like a manga page (see
-      node/routes/linkPreview.routes.js for those), so there's nothing to
-      look up — these can just ship as static tags in every response,
-      bot or browser, with no nginx routing needed. og:url/og:image must be
+      node/routes/pageHtml.routes.js, which replaces these tags with that
+      page's own), so there's nothing to look up — they just ship as static
+      tags. og:url/og:image must be
       absolute per the OG spec, so the domain below is hardcoded; update it
       here if the site ever moves domains.
     -->

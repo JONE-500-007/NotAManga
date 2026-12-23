@@ -16,6 +16,7 @@ export default function NovelReaderPage() {
   const { t } = useLanguage();
   const { settings, setTheme, setFontSize, setFontFamily } = useNovelReaderSettings();
   const [chapter, setChapter] = useState(null);
+  const [notFound, setNotFound] = useState(false);
   const [chapterList, setChapterList] = useState([]);
   const [mangaTitle, setMangaTitle] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -27,7 +28,11 @@ export default function NovelReaderPage() {
 
   useEffect(() => {
     setChapter(null);
-    api.get(`/manga/${mangaId}/chapters/${chapterId}`).then(setChapter);
+    setNotFound(false);
+    api
+      .get(`/manga/${mangaId}/chapters/${chapterId}`)
+      .then(setChapter)
+      .catch(() => setNotFound(true));
   }, [mangaId, chapterId]);
 
   useEffect(() => {
@@ -82,6 +87,7 @@ export default function NovelReaderPage() {
     };
   }, [showChrome]);
 
+  if (notFound) return <div className="page-loading">{t("reader.notFound")}</div>;
   if (!chapter) return <div className="page-loading">{t("common.loading")}</div>;
 
   const chapterOptionLabel = (c) => `Ch. ${c.chapter_number}${c.title ? ` - ${c.title}` : ""}`;

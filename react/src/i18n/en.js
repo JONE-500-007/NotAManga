@@ -419,6 +419,8 @@ export default {
   "admin.linkSites.reorderHint": "Drag sites or use the arrows to reorder",
 
   "tags.tagPrefix": "Tag:",
+  "tags.notFound": "This tag doesn't exist.",
+  "reader.notFound": "This chapter doesn't exist or you don't have permission to view it.",
   "tags.empty": "No manga have this tag yet.",
 
   "profile.notFound": "User not found.",

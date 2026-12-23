@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 function OptionIcon({ icon }) {
   if (icon === undefined) return null;
   return icon ? (
-    <img src={icon} alt="" className="searchable-select-option-icon" />
+    <img src={icon} alt="" className="searchable-select-option-icon" loading="lazy" />
   ) : (
     <span className="material-symbols-outlined searchable-select-option-icon" aria-hidden="true">
       link

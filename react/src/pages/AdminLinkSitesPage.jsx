@@ -183,7 +183,7 @@ function LinkSiteCategorySection({ category, sites, setSites, t }) {
               ) : (
                 <>
                   {site.icon_path ? (
-                    <img src={site.icon_path} alt="" className="link-site-icon-preview" />
+                    <img src={site.icon_path} alt="" className="link-site-icon-preview" loading="lazy" />
                   ) : (
                     <span className="material-symbols-outlined link-site-icon-preview" aria-hidden="true">
                       link

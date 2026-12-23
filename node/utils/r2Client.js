@@ -2,11 +2,13 @@ const {
   S3Client,
   PutObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   DeleteObjectCommand,
   DeleteObjectsCommand,
   ListObjectsV2Command,
 } = require("@aws-sdk/client-s3");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
+const { purgeUploads } = require("./edgeCache");
 
 const BUCKET = process.env.R2_BUCKET_NAME;
 
@@ -36,8 +38,17 @@ async function putObject(key, body, contentType) {
   );
 }
 
+// ifNoneMatch makes R2 answer 304 instead of sending the bytes again; the SDK
+// surfaces that (and a missing key) as a thrown error with the HTTP status in
+// err.$metadata.httpStatusCode.
+function getObject(key, { ifNoneMatch, headOnly = false } = {}) {
+  const Command = headOnly ? HeadObjectCommand : GetObjectCommand;
+  return client.send(new Command({ Bucket: BUCKET, Key: key, IfNoneMatch: ifNoneMatch }));
+}
+
 async function deleteObject(key) {
   await client.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
+  purgeUploads(key);
 }
 
 // R2 has no move/rename or recursive delete — a "folder" is just every key
@@ -55,6 +66,7 @@ async function deleteObjectsByPrefix(prefix) {
     }
     ContinuationToken = listed.IsTruncated ? listed.NextContinuationToken : undefined;
   } while (ContinuationToken);
+  purgeUploads(prefix);
 }
 
 // Short-lived signed URL so a privacy-gated object (a private manga's pages)
@@ -71,6 +83,7 @@ module.exports = {
   BUCKET,
   toR2Key,
   putObject,
+  getObject,
   deleteObject,
   deleteObjectsByPrefix,
   getPresignedGetUrl,

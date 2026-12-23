@@ -11,8 +11,16 @@ const { savePageFiles } = require("../utils/pageStorage");
 const { saveNovelBlocks } = require("../utils/novelBlocks");
 const { reorderRows } = require("../utils/reorder");
 const { reorderChapters } = require("../utils/chapterReorder");
-const { saveMangaImage, removeMangaDir, removeChapterDir, COVERS, ART } = require("../utils/mangaStorage");
+const {
+  saveMangaImage,
+  mangaKeyPrefix,
+  removeMangaDir,
+  removeChapterDir,
+  COVERS,
+  ART,
+} = require("../utils/mangaStorage");
 const { deleteUploadedFile } = require("../utils/fileStorage");
+const { purgeUploads } = require("../utils/edgeCache");
 const { DEFAULT_AVATAR_PATH } = require("../middleware/upload");
 const { visibilityFilter, canViewManga } = require("../utils/mangaVisibility");
 const {
@@ -429,6 +437,7 @@ router.patch(
         }
       }
       await client.query("COMMIT");
+      if (is_private) purgeUploads(`${mangaKeyPrefix(result.rows[0].work_type, mangaId)}/`);
       res.json({ ...result.rows[0], visible_roles: is_private ? roles : [] });
     } catch (err) {
       await client.query("ROLLBACK");
@@ -451,6 +460,7 @@ router.patch("/manga/:mangaId/admin-lock", requireAuth, requireRole("admin"), as
     [mangaId]
   );
   if (result.rows.length === 0) return res.status(404).json({ error: "Manga not found" });
+  if (locked) purgeUploads(`${mangaKeyPrefix(result.rows[0].work_type, mangaId)}/`);
   res.json(result.rows[0]);
 });
 
@@ -1007,6 +1017,7 @@ router.post(
         files: req.files,
         startPageNumber,
       });
+      await client.query("UPDATE chapters SET updated_at = NOW() WHERE id = $1", [chapterId]);
       await client.query("COMMIT");
 
       const pagesResult = await pool.query(
@@ -1045,6 +1056,7 @@ router.patch(
         parentId: chapterId,
         orderedIds: orderedPageIds,
       });
+      await client.query("UPDATE chapters SET updated_at = NOW() WHERE id = $1", [chapterId]);
       await client.query("COMMIT");
       res.json({ ok: true });
     } catch (err) {
@@ -1076,6 +1088,7 @@ router.delete(
       "UPDATE pages SET page_number = page_number - 1 WHERE chapter_id = $1 AND page_number > $2",
       [chapterId, deleted.page_number]
     );
+    await pool.query("UPDATE chapters SET updated_at = NOW() WHERE id = $1", [chapterId]);
 
     res.json({ ok: true });
   }
