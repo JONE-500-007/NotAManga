@@ -273,6 +273,9 @@ async function initSchema(pool) {
     );
     CREATE INDEX IF NOT EXISTS view_events_manga_viewed_idx ON view_events (manga_id, viewed_at);
     CREATE INDEX IF NOT EXISTS view_events_viewed_idx ON view_events (viewed_at);
+    -- Whether the view came from a bot that says so (utils/botDetection.js).
+    -- NULL for views recorded before this was noted: nobody can tell now.
+    ALTER TABLE view_events ADD COLUMN IF NOT EXISTS is_bot BOOLEAN;
 
     -- Publication status (MangaDex-style vocabulary). Optional/defaulted so
     -- existing rows don't need backfilling.

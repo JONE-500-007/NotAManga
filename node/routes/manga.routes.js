@@ -23,6 +23,7 @@ const { deleteUploadedFile } = require("../utils/fileStorage");
 const { purgeUploads } = require("../utils/edgeCache");
 const { DEFAULT_AVATAR_PATH } = require("../middleware/upload");
 const { visibilityFilter, canViewManga } = require("../utils/mangaVisibility");
+const { classifyUserAgent } = require("../utils/botDetection");
 const {
   assertBoundedNumber,
   assertMaxLength,
@@ -958,7 +959,9 @@ router.get("/manga/:mangaId/chapters/:chapterId", optionalAuth, async (req, res)
   if (!isOwnerRequest) {
     await pool.query("UPDATE manga SET view_count = view_count + 1 WHERE id = $1", [mangaId]);
     await pool.query("UPDATE chapters SET view_count = view_count + 1 WHERE id = $1", [chapterId]);
-    await pool.query("INSERT INTO view_events (manga_id, chapter_id) VALUES ($1, $2)", [mangaId, chapterId]);
+    // Bots count too; they're marked so the dashboard can tell them apart.
+    const isBot = classifyUserAgent(req.get("User-Agent")) !== null;
+    await pool.query("INSERT INTO view_events (manga_id, chapter_id, is_bot) VALUES ($1, $2, $3)", [mangaId, chapterId, isBot]);
   }
 
   const siblingsResult = await pool.query(

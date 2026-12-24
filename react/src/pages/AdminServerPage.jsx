@@ -1,25 +1,14 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
-import LineChart from "../components/LineChart";
+import TimeChart from "../components/charts/TimeChart";
 import ServerLogs from "../components/ServerLogs";
 import { useLanguage } from "../context/LanguageContext";
+import { CHART_COLORS, formatBytes, formatPercent, formatRate, localeOf } from "../utils/chartFormat";
 
 const REFRESH_MS = 60 * 1000;
 const RANGES = ["1h", "24h", "7d", "30d", "90d", "1y"];
-const AXIS_FORMAT = { "1h": "time", "24h": "time", "90d": "date", "1y": "date" };
-const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"];
-
-function formatBytes(bytes) {
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1000 && unit < BYTE_UNITS.length - 1) {
-    value /= 1000;
-    unit += 1;
-  }
-  return `${unit === 0 ? Math.round(value) : Number(value.toFixed(1))} ${BYTE_UNITS[unit]}`;
-}
-const formatRate = (v) => `${formatBytes(v)}/s`;
-const formatPercent = (v) => `${Number(v.toFixed(1))}%`;
+const CLOCK = { hour: "2-digit", minute: "2-digit" };
+const DAY = { day: "numeric", month: "short" };
 const orDash = (value, format) => (value === null ? "–" : format(value));
 
 function Meter({ label, value, percent, detail }) {
@@ -41,7 +30,7 @@ function Meter({ label, value, percent, detail }) {
 }
 
 export default function AdminServerPage() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [range, setRange] = useState("24h");
   const [container, setContainer] = useState("");
   const [data, setData] = useState(null);
@@ -75,23 +64,23 @@ export default function AdminServerPage() {
 
   const current = data?.current;
   const containers = data?.containers || [];
-  const line = (key, label, color = "var(--accent)") => ({
+  const line = (key, label, color = CHART_COLORS[0]) => ({
     key,
     label: t(label),
     color,
-    data: data.series.map((d) => ({ date: d.date, views: d[key] })),
+    values: data.series.map((d) => d[key]),
   });
   const charts = data?.series.length
     ? [
         {
           title: "admin.server.cpu",
-          series: [line("cpu_percent", "admin.server.average"), line("cpu_peak", "admin.server.peak", "#3987e5")],
+          series: [line("cpu_percent", "admin.server.average"), line("cpu_peak", "admin.server.peak", CHART_COLORS[1])],
           format: formatPercent,
         },
         { title: "admin.server.memory", series: [line("mem_used", "admin.server.memory")], format: formatBytes },
         {
           title: "admin.server.network",
-          series: [line("net_rx_rate", "admin.server.received"), line("net_tx_rate", "admin.server.sent", "#3987e5")],
+          series: [line("net_rx_rate", "admin.server.received"), line("net_tx_rate", "admin.server.sent", CHART_COLORS[1])],
           format: formatRate,
           axis: formatBytes,
         },
@@ -100,6 +89,12 @@ export default function AdminServerPage() {
           : [{ title: "admin.server.disk", series: [line("disk_used", "admin.server.disk")], format: formatBytes }]),
       ]
     : [];
+
+  const write = (point, options) => new Date(point.date).toLocaleString(localeOf(lang), options);
+  const dates = {
+    axis: (p) => write(p, ["1h", "24h"].includes(data.range) ? CLOCK : DAY),
+    full: (p) => write(p, ["90d", "1y"].includes(data.range) ? { ...DAY, year: "numeric" } : { ...DAY, ...CLOCK }),
+  };
 
   const usage = (used, total) => ({
     value: total > 0 ? formatPercent((used / total) * 100) : "–",
@@ -203,12 +198,14 @@ export default function AdminServerPage() {
             {charts.map(({ title, series, format, axis }) => (
               <div key={title}>
                 <h3>{t(title)}</h3>
-                <LineChart
+                <TimeChart
+                  title={t(title)}
+                  points={data.series}
+                  dates={dates}
                   series={series}
-                  granularity={AXIS_FORMAT[data.range] || "datetime"}
-                  formatValue={format}
+                  switchable={false}
+                  format={format}
                   formatAxis={axis || format}
-                  axisWidth={56}
                 />
               </div>
             ))}

@@ -1,36 +1,25 @@
-import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
-import { useLanguage } from "../context/LanguageContext";
-import { useCountUp } from "../hooks/useCountUp";
-import { renderInlineMarkdown } from "../utils/renderMarkdown";
-import LineChart from "../components/LineChart";
 import AdminMangaSearch from "../components/AdminMangaSearch";
-import GranularityToggle from "../components/GranularityToggle";
-import RangeSelect from "../components/RangeSelect";
-import { DEFAULT_RANGE_COUNT } from "../utils/rangePresets";
-
-function StatCard({ label, value, formatted }) {
-  const animated = useCountUp(typeof value === "number" ? value : 0);
-  return (
-    <div className="dashboard-stat-card dashboard-animate-in">
-      <span className="dashboard-stat-value">{formatted ?? animated.toLocaleString()}</span>
-      <span className="dashboard-stat-label">{label}</span>
-    </div>
-  );
-}
+import TimeChart from "../components/charts/TimeChart";
+import BreakdownToggle from "../components/dashboard/BreakdownToggle";
+import PeriodFilter from "../components/dashboard/PeriodFilter";
+import StatTile from "../components/dashboard/StatTile";
+import { useLanguage } from "../context/LanguageContext";
+import { usePeriodData } from "../hooks/usePeriodData";
+import { CHART_COLORS, bucketDates, formatDay, formatNumber, plainText } from "../utils/chartFormat";
+import { renderInlineMarkdown } from "../utils/renderMarkdown";
+import { periodQuery, readPeriod } from "../utils/statsPeriods";
 
 export default function AdminMangaStatsPage() {
   const { mangaId } = useParams();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const [params] = useSearchParams();
   const [data, setData] = useState(null);
   const [notFound, setNotFound] = useState(false);
-  const [trend, setTrend] = useState(null);
   const [compareManga, setCompareManga] = useState(null);
-  const [compareTrend, setCompareTrend] = useState(null);
   const [chapterQuery, setChapterQuery] = useState("");
-  const [granularity, setGranularity] = useState("day");
-  const [rangeCount, setRangeCount] = useState(DEFAULT_RANGE_COUNT.day);
 
   useEffect(() => {
     setData(null);
@@ -43,26 +32,13 @@ export default function AdminMangaStatsPage() {
       .catch(() => setNotFound(true));
   }, [mangaId]);
 
-  useEffect(() => {
-    setTrend(null);
-    api.get(`/admin/stats/manga/${mangaId}/trend?unit=${granularity}&count=${rangeCount}`).then(setTrend);
-  }, [mangaId, granularity, rangeCount]);
-
-  useEffect(() => {
-    if (!compareManga) {
-      setCompareTrend(null);
-      return;
-    }
-    setCompareTrend(null);
-    api
-      .get(`/admin/stats/manga/${compareManga.id}/trend?unit=${granularity}&count=${rangeCount}`)
-      .then(setCompareTrend);
-  }, [compareManga, granularity, rangeCount]);
-
-  const handleGranularityChange = (unit) => {
-    setGranularity(unit);
-    setRangeCount(DEFAULT_RANGE_COUNT[unit]);
-  };
+  const [breakdown, setBreakdown] = useState("total");
+  const query = periodQuery(readPeriod(params));
+  const { data: trend, error, loading } = usePeriodData(`/admin/stats/manga/${mangaId}/trend?${query}`);
+  const { data: compareTrend, loading: compareLoading } = usePeriodData(
+    compareManga && `/admin/stats/manga/${compareManga.id}/trend?${query}`
+  );
+  const dates = useMemo(() => bucketDates(trend?.unit, lang), [trend?.unit, lang]);
 
   if (notFound) return <div className="page-loading">{t("admin.dashboard.notFound")}</div>;
   if (!data) return <div className="page-loading">{t("common.loading")}</div>;
@@ -94,20 +70,35 @@ export default function AdminMangaStatsPage() {
   });
   const numberedVolumeCount = volumeGroups.filter((g) => g.volume !== null).length;
 
-  const chartSeries = [
-    { key: "primary", label: data.title.replace(/<[^>]+>/g, ""), color: "var(--accent)", data: trend || [] },
+  // Both answers have to be for the same dates to share a chart, which they
+  // aren't for a moment while a new period loads.
+  const canCompare =
+    compareManga && compareTrend && trend && ["from", "to", "unit", "audience"].every((key) => compareTrend[key] === trend[key]);
+  const line = (key, color) => ({ key, label: t(`admin.stats.${key}`), color, values: trend.buckets.map((b) => b[key]) });
+  const splitSeries = trend && [
+    line("views_people", CHART_COLORS[0]),
+    line("views_bots", CHART_COLORS[1]),
+    ...(trend.total_unknown > 0 ? [line("views_unknown", CHART_COLORS[2])] : []),
   ];
-  if (compareManga && compareTrend) {
-    chartSeries.push({
-      key: "compare",
-      label: compareManga.title.replace(/<[^>]+>/g, ""),
-      color: "#3987e5",
-      data: compareTrend,
-    });
-  }
+  const totalSeries = trend && [
+    { key: "primary", label: plainText(data.title), color: CHART_COLORS[0], values: trend.buckets.map((b) => b.views) },
+    ...(canCompare
+      ? [{ key: "compare", label: plainText(compareManga.title), color: CHART_COLORS[1], values: compareTrend.buckets.map((b) => b.views) }]
+      : trend.previous_total !== null
+        ? [{ key: "previous", label: t("admin.stats.previous"), reference: true, values: trend.buckets.map((b) => b.previous) }]
+        : []),
+  ];
 
   return (
     <div className="page admin-manga-stats-page">
+      <p className="admin-hub-back dashboard-back">
+        <Link to={`/admin/dashboard?${params}`}>
+          <span className="material-symbols-outlined" aria-hidden="true">
+            arrow_back
+          </span>
+          {t("admin.dashboard.title")}
+        </Link>
+      </p>
       <h1 dangerouslySetInnerHTML={{ __html: renderInlineMarkdown(data.title) }} />
       <p className="dashboard-activity-meta">
         {t(`admin.dashboard.workType.${data.work_type}`)} · {t("detail.by")}{" "}
@@ -116,14 +107,14 @@ export default function AdminMangaStatsPage() {
       </p>
 
       <div className="dashboard-stat-grid">
-        <StatCard label={t("admin.dashboard.totalViews")} value={data.view_count} />
-        <StatCard
+        <StatTile label={t("admin.dashboard.totalViews")} value={data.view_count} format={formatNumber} />
+        <StatTile
           label={`${t("admin.dashboard.avgRating")} (${data.rating_count})`}
-          value={data.rating_average}
-          formatted={data.rating_count > 0 ? data.rating_average.toFixed(1) : "—"}
+          value={data.rating_count > 0 ? data.rating_average : null}
+          format={(v) => v.toFixed(1)}
         />
-        <StatCard label={t("admin.dashboard.totalChapters")} value={data.chapters.length} />
-        <StatCard label={t("admin.dashboard.totalVolumes")} value={numberedVolumeCount} />
+        <StatTile label={t("admin.dashboard.totalChapters")} value={data.chapters.length} format={formatNumber} />
+        <StatTile label={t("admin.dashboard.totalVolumes")} value={numberedVolumeCount} format={formatNumber} />
       </div>
 
       {volumeGroups.length > 0 && (
@@ -158,32 +149,64 @@ export default function AdminMangaStatsPage() {
         </section>
       )}
 
-      <section className="dashboard-section dashboard-trend-section">
+      <PeriodFilter shown={trend} earliest={trend?.earliest} />
+      <section className="dashboard-card dashboard-card-wide manga-trend">
         <div className="dashboard-trend-header">
           <h2>{t("admin.dashboard.viewsOverTime")}</h2>
-          <div className="dashboard-trend-controls">
-            <RangeSelect unit={granularity} count={rangeCount} onChange={setRangeCount} />
-            <GranularityToggle value={granularity} onChange={handleGranularityChange} />
-            <AdminMangaSearch
-              placeholder={t("admin.dashboard.compareWith")}
-              excludeId={Number(mangaId)}
-              onSelect={setCompareManga}
-            />
-          </div>
+          <AdminMangaSearch placeholder={t("admin.dashboard.compareWith")} excludeId={Number(mangaId)} onSelect={setCompareManga} />
         </div>
         {compareManga && (
           <p className="dashboard-compare-hint">
             {t("admin.dashboard.comparing")}{" "}
             <strong dangerouslySetInnerHTML={{ __html: renderInlineMarkdown(compareManga.title) }} />
-            <button type="button" className="dashboard-compare-clear" onClick={() => setCompareManga(null)}>
+            <button
+              type="button"
+              className="dashboard-compare-clear"
+              aria-label={t("admin.dashboard.stopComparing")}
+              onClick={() => setCompareManga(null)}
+            >
               &times;
             </button>
           </p>
         )}
-        {trend ? (
-          <LineChart series={chartSeries} granularity={granularity} />
-        ) : (
-          <p className="empty-state">{t("common.loading")}</p>
+        {error && (
+          <p className="traffic-error" role="alert">
+            {t("admin.server.loadError")}: {error.message}
+          </p>
+        )}
+        {!trend && !error && <p className="empty-state">{t("common.loading")}</p>}
+        {trend && (
+          <div className={loading || compareLoading ? "dashboard-loading" : ""}>
+            <div className="dashboard-stat-grid">
+              <StatTile
+                label={t("admin.stats.viewsInPeriod")}
+                value={trend.total}
+                previous={trend.previous_total}
+                format={formatNumber}
+                moreIsBetter
+              />
+              <StatTile label={t("admin.audience.people")} value={trend.split_from ? trend.total_people : null} format={formatNumber} />
+              <StatTile label={t("admin.audience.bots")} value={trend.split_from ? trend.total_bots : null} format={formatNumber} />
+              {canCompare && <StatTile label={plainText(compareManga.title)} value={compareTrend.total} format={formatNumber} />}
+            </div>
+            <BreakdownToggle options={["total", "audience"]} value={breakdown} onChange={setBreakdown} />
+            {(breakdown === "audience" || trend.audience !== "all") && (
+              <p className="chart-note">
+                {trend.split_from ? `${t("admin.audience.since")} ${formatDay(trend.split_from, lang)}` : t("admin.audience.notYet")}
+              </p>
+            )}
+            <TimeChart
+              key={breakdown}
+              title={t("admin.dashboard.viewsOverTime")}
+              points={trend.buckets}
+              dates={dates}
+              series={breakdown === "audience" ? splitSeries : totalSeries}
+              stacked={breakdown === "audience"}
+              defaultKind={breakdown === "audience" ? "bar" : "line"}
+              wholeNumbers
+              height={280}
+            />
+          </div>
         )}
       </section>
 
@@ -211,6 +234,7 @@ export default function AdminMangaStatsPage() {
           {visibleChapters.length === 0 ? (
             <p className="empty-state">{t("admin.dashboard.noResults")}</p>
           ) : (
+            <div className="line-chart-table-wrap">
             <table className="dashboard-table">
               <thead>
                 <tr>
@@ -237,6 +261,7 @@ export default function AdminMangaStatsPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </>
       )}
