@@ -15,8 +15,10 @@ const announcementRoutes = require("./routes/announcement.routes");
 const pageHtmlRoutes = require("./routes/pageHtml.routes");
 const sitemapRoutes = require("./routes/sitemap.routes");
 const uploadAccessRoutes = require("./routes/uploadAccess.routes");
+const serverRoutes = require("./routes/server.routes");
 const { apiLimiter } = require("./middleware/rateLimit");
 const { toFriendlyError } = require("./utils/friendlyError");
+const { startTrafficSync } = require("./utils/trafficStats");
 
 const app = express();
 // Exactly one reverse proxy sits in front of this app (nginx — see
@@ -49,6 +51,7 @@ app.use("/api", settingsRoutes);
 app.use("/api", tagRoutes);
 app.use("/api", listRoutes);
 app.use("/api", adminRoutes);
+app.use("/api", serverRoutes);
 app.use("/api", linkSitesRoutes);
 app.use("/api", announcementRoutes);
 // Bare (non-/api) paths of the public pages, rendered with their own meta
@@ -66,6 +69,7 @@ initSchema(pool)
   .then(() => {
     app.listen(3000, () => {
       console.log("Server running on port 3000");
+      startTrafficSync();
     });
   })
   .catch((err) => {

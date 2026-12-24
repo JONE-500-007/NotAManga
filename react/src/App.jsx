@@ -28,6 +28,7 @@ import AdminLinkSitesPage from "./pages/AdminLinkSitesPage";
 import AdminAnnouncementsPage from "./pages/AdminAnnouncementsPage";
 import AdminDashboardPage from "./pages/AdminDashboardPage";
 import AdminMangaStatsPage from "./pages/AdminMangaStatsPage";
+import AdminServerPage from "./pages/AdminServerPage";
 import TagMangaPage from "./pages/TagMangaPage";
 import ProfilePage from "./pages/ProfilePage";
 import MyLibraryPage from "./pages/MyLibraryPage";
@@ -108,6 +109,7 @@ function App() {
                 <Route path="/admin" element={<AdminHubPage />} />
                 <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
                 <Route path="/admin/dashboard/manga/:mangaId" element={<AdminMangaStatsPage />} />
+                <Route path="/admin/server" element={<AdminServerPage />} />
                 <Route path="/admin/categories" element={<AdminCategoriesPage />} />
                 <Route path="/admin/tags" element={<AdminTagsPage />} />
                 <Route path="/admin/link-sites" element={<AdminLinkSitesPage />} />

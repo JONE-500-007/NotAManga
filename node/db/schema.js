@@ -486,6 +486,62 @@ async function initSchema(pool) {
     );
     CREATE INDEX IF NOT EXISTS user_profile_events_user_idx
       ON user_profile_events (user_id, changed_at DESC);
+
+    -- Whole-site traffic per UTC day, copied from Cloudflare so it outlives
+    -- Cloudflare's own retention (see utils/trafficStats.js). The bot columns
+    -- come from a separate, sampled source with a shorter history: NULL means
+    -- never collected, not zero, and bot_requests is a part of
+    -- classified_requests rather than of requests.
+    CREATE TABLE IF NOT EXISTS site_traffic_daily (
+      date DATE PRIMARY KEY,
+      unique_visitors BIGINT NOT NULL,
+      requests BIGINT NOT NULL,
+      cached_requests BIGINT NOT NULL,
+      bytes BIGINT NOT NULL,
+      cached_bytes BIGINT NOT NULL,
+      page_views BIGINT NOT NULL,
+      threats BIGINT NOT NULL,
+      bot_requests BIGINT,
+      classified_requests BIGINT,
+      bots JSONB,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    -- Server health, one row per minute, written and pruned by monitor.js.
+    -- Rates are bytes per second. NULL means it couldn't be measured, such as
+    -- the first sample after a restart or a stopped container.
+    CREATE TABLE IF NOT EXISTS server_metrics (
+      recorded_at TIMESTAMPTZ PRIMARY KEY,
+      cpu_percent REAL,
+      load1 REAL NOT NULL,
+      mem_used BIGINT NOT NULL,
+      mem_total BIGINT NOT NULL,
+      swap_used BIGINT NOT NULL,
+      swap_total BIGINT NOT NULL,
+      disk_used BIGINT NOT NULL,
+      disk_total BIGINT NOT NULL,
+      net_rx_rate BIGINT,
+      net_tx_rate BIGINT
+    );
+    CREATE TABLE IF NOT EXISTS container_metrics (
+      recorded_at TIMESTAMPTZ NOT NULL,
+      name TEXT NOT NULL,
+      state TEXT NOT NULL,
+      cpu_percent REAL,
+      mem_used BIGINT,
+      net_rx_rate BIGINT,
+      net_tx_rate BIGINT,
+      PRIMARY KEY (recorded_at, name)
+    );
+
+    -- The containers' error output, plus "event" rows for starts and stops.
+    CREATE TABLE IF NOT EXISTS server_logs (
+      id BIGSERIAL PRIMARY KEY,
+      logged_at TIMESTAMPTZ NOT NULL,
+      source TEXT NOT NULL,
+      level TEXT NOT NULL,
+      message TEXT NOT NULL
+    );
   `);
 }
 

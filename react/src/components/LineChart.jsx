@@ -19,6 +19,13 @@ function niceMax(value) {
 }
 
 function formatAxisDate(dateStr, granularity, locale) {
+  if (granularity === "date") {
+    return new Date(dateStr).toLocaleDateString(locale, { year: "numeric", month: "short", day: "numeric" });
+  }
+  if (granularity === "time" || granularity === "datetime") {
+    const day = granularity === "datetime" ? { month: "short", day: "numeric" } : {};
+    return new Date(dateStr).toLocaleString(locale, { ...day, hour: "2-digit", minute: "2-digit" });
+  }
   const d = new Date(`${dateStr}T00:00:00`);
   if (granularity === "month") return d.toLocaleDateString(locale, { month: "short", year: "numeric" });
   return d.toLocaleDateString(locale, { month: "short", day: "numeric" });
@@ -30,7 +37,17 @@ function formatAxisDate(dateStr, granularity, locale) {
 // range for the given granularity, so two series fetched with the same
 // `unit` line up). `granularity` ("day" | "week" | "month") only affects
 // axis-label formatting; the data itself is already bucketed server-side.
-export default function LineChart({ series, height = 220, granularity = "day" }) {
+// "time", "datetime" and "date" are for points whose `date` is a full
+// timestamp rather than YYYY-MM-DD.
+// A `views` of null means "no data" and leaves a gap in the line.
+export default function LineChart({
+  series,
+  height = 220,
+  granularity = "day",
+  formatValue = (v) => v,
+  formatAxis = (v) => v.toLocaleString(),
+  axisWidth = PADDING.left,
+}) {
   const { t, lang } = useLanguage();
   const dateLocale = lang === "th" ? "th-TH" : "en-US";
   const [hoverIndex, setHoverIndex] = useState(null);
@@ -51,10 +68,16 @@ export default function LineChart({ series, height = 220, granularity = "day" })
     return niceMax(rawMax);
   }, [series]);
 
-  const plotWidth = WIDTH - PADDING.left - PADDING.right;
-  const plotHeight = height - PADDING.top - PADDING.bottom;
-  const xFor = (i) => PADDING.left + (n <= 1 ? 0 : (i / (n - 1)) * plotWidth);
-  const yFor = (v) => PADDING.top + plotHeight - (v / maxValue) * plotHeight;
+  const padding = { ...PADDING, left: axisWidth };
+  const plotWidth = WIDTH - padding.left - padding.right;
+  const plotHeight = height - padding.top - padding.bottom;
+  const xFor = (i) => padding.left + (n <= 1 ? 0 : (i / (n - 1)) * plotWidth);
+  const yFor = (v) => padding.top + plotHeight - (v / maxValue) * plotHeight;
+
+  const showValue = (point) => {
+    const value = point ? point.views : 0;
+    return value === null ? "–" : formatValue(value);
+  };
 
   const gridSteps = [0, 0.25, 0.5, 0.75, 1];
 
@@ -99,9 +122,9 @@ export default function LineChart({ series, height = 220, granularity = "day" })
             <tbody>
               {dates.map((date, i) => (
                 <tr key={date}>
-                  <td>{date}</td>
+                  <td>{date.length > 10 ? new Date(date).toLocaleString(dateLocale) : date}</td>
                   {series.map((s) => (
-                    <td key={s.key}>{s.data[i]?.views ?? 0}</td>
+                    <td key={s.key}>{showValue(s.data[i])}</td>
                   ))}
                 </tr>
               ))}
@@ -112,12 +135,12 @@ export default function LineChart({ series, height = 220, granularity = "day" })
         <div className="line-chart-plot">
           <svg viewBox={`0 0 ${WIDTH} ${height}`} className="line-chart-svg" preserveAspectRatio="none">
             {gridSteps.map((step) => {
-              const y = PADDING.top + plotHeight * (1 - step);
+              const y = padding.top + plotHeight * (1 - step);
               return (
                 <line
                   key={step}
-                  x1={PADDING.left}
-                  x2={WIDTH - PADDING.right}
+                  x1={padding.left}
+                  x2={WIDTH - padding.right}
                   y1={y}
                   y2={y}
                   className="line-chart-gridline"
@@ -129,23 +152,32 @@ export default function LineChart({ series, height = 220, granularity = "day" })
               const prevValue = i > 0 ? Math.round(maxValue * gridSteps[i - 1]) : null;
               if (value === prevValue) return null;
               return (
-                <text key={step} x={PADDING.left - 8} y={PADDING.top + plotHeight * (1 - step) + 3} className="line-chart-axis-label" textAnchor="end">
-                  {value.toLocaleString()}
+                <text key={step} x={padding.left - 8} y={padding.top + plotHeight * (1 - step) + 3} className="line-chart-axis-label" textAnchor="end">
+                  {formatAxis(value)}
                 </text>
               );
             })}
             {[0, Math.floor((n - 1) / 2), n - 1].map((i) => (
-              <text key={i} x={xFor(i)} y={height - 6} className="line-chart-axis-label" textAnchor="middle">
+              <text key={i} x={xFor(i)} y={height - 6} className="line-chart-axis-label" textAnchor={n > 1 && i === n - 1 ? "end" : "middle"}>
                 {formatAxisDate(dates[i], granularity, dateLocale)}
               </text>
             ))}
 
             {series.map((s) => {
-              const path = s.data.map((d, i) => `${i === 0 ? "M" : "L"}${xFor(i)},${yFor(d.views)}`).join(" ");
+              const path = s.data
+                .map((d, i) => {
+                  if (d.views === null) return "";
+                  const startsLine = i === 0 || s.data[i - 1].views === null;
+                  return `${startsLine ? "M" : "L"}${xFor(i)},${yFor(d.views)}`;
+                })
+                .join(" ");
               return (
                 <path
                   key={s.key}
                   d={path}
+                  // Must equal the dash length in .line-chart-line, or a long
+                  // line is cut off before its last points.
+                  pathLength={3000}
                   className={`line-chart-line${revealed ? " line-chart-line-revealed" : ""}`}
                   style={{ stroke: s.color }}
                 />
@@ -156,14 +188,14 @@ export default function LineChart({ series, height = 220, granularity = "day" })
               <line
                 x1={xFor(hoverIndex)}
                 x2={xFor(hoverIndex)}
-                y1={PADDING.top}
-                y2={height - PADDING.bottom}
+                y1={padding.top}
+                y2={height - padding.bottom}
                 className="line-chart-crosshair"
               />
             )}
 
             {series.map((s) =>
-              hoverIndex !== null ? (
+              hoverIndex !== null && s.data[hoverIndex]?.views !== null ? (
                 <circle
                   key={s.key}
                   cx={xFor(hoverIndex)}
@@ -176,8 +208,8 @@ export default function LineChart({ series, height = 220, granularity = "day" })
             )}
 
             <rect
-              x={PADDING.left}
-              y={PADDING.top}
+              x={padding.left}
+              y={padding.top}
               width={plotWidth}
               height={plotHeight}
               fill="transparent"
@@ -195,7 +227,7 @@ export default function LineChart({ series, height = 220, granularity = "day" })
               {series.map((s) => (
                 <div key={s.key} className="line-chart-tooltip-row">
                   <span className="line-chart-legend-key" style={{ background: s.color }} />
-                  <span className="line-chart-tooltip-value">{s.data[hoverIndex]?.views ?? 0}</span>
+                  <span className="line-chart-tooltip-value">{showValue(s.data[hoverIndex])}</span>
                   {series.length > 1 && <span className="line-chart-tooltip-label">{s.label}</span>}
                 </div>
               ))}

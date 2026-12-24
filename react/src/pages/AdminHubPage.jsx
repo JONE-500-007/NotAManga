@@ -10,6 +10,7 @@ import { useCountUp } from "../hooks/useCountUp";
 // fans back out to the individual tools.
 const SECTIONS = [
   { key: "dashboard", to: "/admin/dashboard", icon: "insights" },
+  { key: "server", to: "/admin/server", icon: "monitor_heart" },
   { key: "categories", to: "/admin/categories", icon: "dashboard" },
   { key: "tags", to: "/admin/tags", icon: "sell" },
   { key: "linkSites", to: "/admin/link-sites", icon: "link" },

@@ -1,6 +1,7 @@
 const express = require("express");
 const pool = require("../db/pool");
 const { requireAuth, requireRole } = require("../middleware/auth");
+const { trafficStatus } = require("../utils/trafficStats");
 
 const router = express.Router();
 
@@ -38,6 +39,77 @@ async function viewSeries(mangaId, unitParam, countParam) {
 router.get("/admin/stats/trend", requireAuth, requireRole("admin"), async (req, res) => {
   const series = await viewSeries(null, req.query.unit, req.query.count);
   res.json(series);
+});
+
+// Site-wide traffic collected from Cloudflare (utils/trafficStats.js). The
+// window ends yesterday because only finished UTC days are stored.
+router.get("/admin/stats/traffic", requireAuth, requireRole("admin"), async (req, res) => {
+  const unit = SERIES_UNITS[req.query.unit] ? req.query.unit : "day";
+  const { defaultCount, maxCount } = SERIES_UNITS[unit];
+  const count = Math.min(Math.max(Math.trunc(Number(req.query.count)) || defaultCount, 2), maxCount);
+
+  const { rows } = await pool.query(
+    `WITH last_bucket AS (
+       SELECT date_trunc($1::text, (NOW() AT TIME ZONE 'UTC') - interval '1 day') AS bucket
+     ), buckets AS (
+       SELECT generate_series(bucket - ('1 ' || $1::text)::interval * ($2::int - 1), bucket, ('1 ' || $1::text)::interval) AS bucket
+       FROM last_bucket
+     )
+     SELECT to_char(b.bucket, 'YYYY-MM-DD') AS date,
+            COUNT(d.date) AS days,
+            SUM(d.unique_visitors) AS visitors,
+            SUM(d.requests) AS requests,
+            SUM(d.bytes) AS bytes,
+            SUM(d.cached_bytes) AS cached_bytes,
+            SUM(d.bot_requests) AS bots,
+            SUM(d.classified_requests) AS classified
+     FROM buckets b
+     LEFT JOIN site_traffic_daily d ON date_trunc($1::text, d.date::timestamp) = b.bucket
+     GROUP BY b.bucket
+     ORDER BY b.bucket ASC`,
+    [unit, count]
+  );
+
+  const percent = (part, whole) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : null);
+  // The same visitor on two days counts twice, so unique visitors can't be
+  // added up across days — longer periods show the average day instead.
+  const summarize = (r) => ({
+    unique_visitors: r.days > 0 ? Math.round(r.visitors / r.days) : null,
+    requests: r.days > 0 ? r.requests : null,
+    // By data rather than by request, like "Percent Cached" on Cloudflare.
+    cached_percent: percent(r.cached_bytes, r.bytes),
+    bot_percent: percent(r.bots, r.classified),
+  });
+
+  const totals = { days: 0, visitors: 0, requests: 0, bytes: 0, cached_bytes: 0, bots: 0, classified: 0 };
+  const buckets = rows.map((row) => {
+    const bucket = { date: row.date };
+    for (const key of Object.keys(totals)) {
+      bucket[key] = Number(row[key] || 0);
+      totals[key] += bucket[key];
+    }
+    return bucket;
+  });
+  // Nothing was collected before the first stored day, so start there.
+  const firstWithData = buckets.findIndex((b) => b.days > 0);
+  const series = firstWithData === -1 ? [] : buckets.slice(firstWithData);
+
+  const topBots = await pool.query(
+    `SELECT b.name, b.category, SUM(b.requests) AS requests
+     FROM site_traffic_daily d, jsonb_to_recordset(d.bots) AS b(name TEXT, category TEXT, requests BIGINT)
+     WHERE d.date >= $1::date
+     GROUP BY b.name, b.category
+     ORDER BY SUM(b.requests) DESC, b.name
+     LIMIT 10`,
+    [rows[0].date]
+  );
+
+  res.json({
+    status: trafficStatus(),
+    summary: summarize(totals),
+    series: series.map((b) => ({ date: b.date, ...summarize(b) })),
+    top_bots: topBots.rows.map((b) => ({ ...b, requests: Number(b.requests) })),
+  });
 });
 
 router.get("/admin/stats/search", requireAuth, requireRole("admin"), async (req, res) => {

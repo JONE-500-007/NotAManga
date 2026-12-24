@@ -8,6 +8,7 @@ import LineChart from "../components/LineChart";
 import AdminMangaSearch from "../components/AdminMangaSearch";
 import GranularityToggle from "../components/GranularityToggle";
 import RangeSelect from "../components/RangeSelect";
+import SiteTraffic from "../components/SiteTraffic";
 import { DEFAULT_RANGE_COUNT } from "../utils/rangePresets";
 
 const ROLE_COLORS = {
@@ -101,6 +102,8 @@ export default function AdminDashboardPage() {
           <p className="empty-state">{t("common.loading")}</p>
         )}
       </section>
+
+      <SiteTraffic />
 
       <div className="dashboard-columns">
         <section className="dashboard-section">
